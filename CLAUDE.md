@@ -59,9 +59,11 @@ There is **no Express/Next.js API, no PostgreSQL, and no iCloud/CalDAV
 integration** anywhere in either repo. The entire backend surface is:
 
 - **Firestore** — data storage, read via `onSnapshot`/`getDocs`.
-- **Firebase Storage** — gallery photo files, under `gallery/**` (family
-  accounts only, images under 15 MB — see `storage.rules`; the apps show
-  photos through tokenised download URLs, which bypass the rules).
+- **Firebase Storage** — legacy only. Gallery photos used to be stored
+  under `gallery/**` (see `storage.rules`), but Storage now needs the paid
+  Blaze plan and the project stays on the free plan, so new photos go to
+  Firestore (`galleryPhotos`, below). Old entries that still carry a
+  Storage `url` are shown if Storage serves them and skipped if not.
 - **Firebase Auth** — `GoogleAuthProvider` + `signInWithPopup`, single
   Google account per device/session (`useAuth.js`, nearly identical copy
   in both repos).
@@ -90,9 +92,18 @@ commit these values.
   it): `skylight/tasks` (chores keyed by person, arrays of
   `{id, task, done}`), `skylight/groceries` (`{items: [{id, name, done}]}`),
   `skylight/meals` (date-keyed map of meal slots), `skylight/gallery`
-  (`{photos: [...]}`, image files themselves live in Storage, not here).
+  (`{photos: [{id, label, uploadedAt}]}`, the ordered list; the image bytes
+  live in `galleryPhotos`, not here).
   Seed from local mock data (`data/mockData.js`, `data/gameContentSeed.js`,
   `data/familyFeudSeed.js`, `data/jeopardySeed.js`) when empty.
+- **`galleryPhotos/{id}`** — one document per gallery photo,
+  `{image: Bytes, uploadedAt}`, keyed by the id of its entry in
+  `skylight/gallery`. The companion shrinks each photo to a JPEG under
+  900 KB (Firestore caps a document at 1 MiB) and writes the bytes and the
+  list entry in one batch; the rules refuse anything over 1,000,000 bytes.
+  Both `useGallery` hooks turn the bytes into `blob:` URLs. The collection
+  name is not in `nook-core/paths` yet (pinned at v1), so it is spelled out
+  in both hooks and in `firestore.rules`.
 - **Real collections**: `gameRooms/{roomCode}` (multiplayer session state,
   expires 2h after `createdAt`), `scores` (leaderboard, ordered by score
   desc), `gameContent` (riddles/trivia/would-you-rather/heads-up/Family
